@@ -23,6 +23,6 @@ constexpr auto AppNameOld = "WildGram for Windows"_cs;
 constexpr auto AppName = "WildGram Desktop"_cs;
 constexpr auto AppFile = "WildGram"_cs;
 constexpr auto AppVersion = 7000009;
-constexpr auto AppVersionStr = "7.0.9 (WildGram)";
+constexpr auto AppVersionStr = "7.0.9";
 constexpr auto AppBetaVersion = false;
 constexpr auto AppAlphaVersion = TDESKTOP_ALPHA_VERSION;
