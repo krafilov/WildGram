@@ -396,14 +396,39 @@ void Icon::paint(QPainter &p, int x, int y) const {
 		_background->paint(p, { { x, y }, _icon->size() });
 	} else if (_backgroundBrush) {
 		PainterHighQualityEnabler hq(p);
+		const auto rect = QRect(QPoint(x, y), _icon->size());
 		p.setPen(Qt::NoPen);
 		p.setBrush(_backgroundBrush->second);
 		p.drawRoundedRect(
-			QRect(QPoint(x, y), _icon->size()),
+			rect,
+			_backgroundBrush->first,
+			_backgroundBrush->first);
+		auto gloss = QLinearGradient(
+			QPointF(x, y),
+			QPointF(x, y + rect.height() * 0.55));
+		gloss.setColorAt(0., QColor(255, 255, 255, 72));
+		gloss.setColorAt(1., QColor(255, 255, 255, 0));
+		p.setBrush(gloss);
+		p.drawRoundedRect(
+			rect,
+			_backgroundBrush->first,
+			_backgroundBrush->first);
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(QColor(255, 255, 255, 64), 1.0));
+		p.drawRoundedRect(
+			QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5),
 			_backgroundBrush->first,
 			_backgroundBrush->first);
 	}
-	_icon->paint(p, { x, y }, 2 * x + _icon->width());
+	if (_background || _backgroundBrush) {
+		_icon->paint(
+			p,
+			{ x, y },
+			2 * x + _icon->width(),
+			st::settingsIconFg->c);
+	} else {
+		_icon->paint(p, { x, y }, 2 * x + _icon->width());
+	}
 }
 
 int Icon::width() const {

@@ -546,6 +546,12 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 	const auto slidingTop = std::max(selectedButtonsTop, searchFieldTop);
 
 	p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
+	auto glass = QLinearGradient(0, 0, 0, st::topBarHeight);
+	glass.setColorAt(0., QColor(255, 255, 255, 24));
+	glass.setColorAt(0.5, QColor(255, 255, 255, 4));
+	glass.setColorAt(1., QColor(255, 255, 255, 14));
+	p.fillRect(QRect(0, 0, width(), st::topBarHeight), glass);
+	p.fillRect(QRect(0, st::topBarHeight - 1, width(), 1), QColor(255, 255, 255, 28));
 	if (slidingTop < 0) {
 		p.translate(0, slidingTop + st::topBarHeight);
 		paintTopBar(p);

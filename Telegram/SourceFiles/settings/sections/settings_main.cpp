@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_main.h"
 
+#include <QtGui/QLinearGradient>
+
 #include "settings/settings_common_session.h"
 
 #include "api/api_cloud_password.h"
@@ -383,15 +385,23 @@ void Cover::refreshQrButtonGeometry(int newWidth) {
 	_qrButton->moveToRight(buttonRight - inset, buttonTop, newWidth);
 }
 
+QBrush MakeGlassIconBrush() {
+	auto gradient = QLinearGradient(QPointF(0, 0), QPointF(0, 28));
+	gradient.setColorAt(0., QColor(0x2E, 0xA6, 0xFF));
+	gradient.setColorAt(1., QColor(0x0A, 0x66, 0xFF));
+	return QBrush(gradient);
+}
+
 void BuildSectionButtons(SectionBuilder &builder) {
 	const auto session = builder.session();
 	const auto controller = builder.controller();
 	const auto showOther = builder.showOther();
+	const auto iconBrush = MakeGlassIconBrush();
 
 	builder.addSectionButton({
 		.title = tr::ayu_AyuPreferences(),
 		.targetSection = AyuMain::Id(),
-		.icon = { &st::menuIconPremium },
+		.icon = { &st::menuIconPremium, IconType::Rounded, nullptr, iconBrush },
 		.keywords = { u"ayu"_q },
 	});
 	builder.addSkip();
@@ -402,7 +412,7 @@ void BuildSectionButtons(SectionBuilder &builder) {
 		builder.addSectionButton({
 			.title = tr::lng_settings_my_account(),
 			.targetSection = InformationId(),
-			.icon = { &st::menuIconProfile },
+			.icon = { &st::menuIconProfile, IconType::Rounded, nullptr, iconBrush },
 			.keywords = { u"profile"_q, u"edit"_q, u"information"_q },
 		});
 	}
@@ -410,21 +420,21 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_notify(),
 		.targetSection = NotificationsId(),
-		.icon = { &st::menuIconNotifications },
+		.icon = { &st::menuIconNotifications, IconType::Rounded, nullptr, iconBrush },
 		.keywords = { u"alerts"_q, u"sounds"_q, u"badge"_q },
 	});
 
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_privacy(),
 		.targetSection = PrivacySecurityId(),
-		.icon = { &st::menuIconLock },
+		.icon = { &st::menuIconLock, IconType::Rounded, nullptr, iconBrush },
 		.keywords = { u"security"_q, u"passcode"_q, u"password"_q, u"2fa"_q },
 	});
 
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_chat_settings(),
 		.targetSection = ChatId(),
-		.icon = { &st::menuIconChatBubble },
+		.icon = { &st::menuIconChatBubble, IconType::Rounded, nullptr, iconBrush },
 		.keywords = { u"themes"_q, u"appearance"_q, u"stickers"_q },
 	});
 
@@ -455,7 +465,7 @@ void BuildSectionButtons(SectionBuilder &builder) {
 
 		builder.addButton({
 			.title = tr::lng_settings_section_filters(),
-			.icon = { &st::menuIconShowInFolder },
+			.icon = { &st::menuIconShowInFolder, IconType::Rounded, nullptr, iconBrush },
 			.onClick = [=] { showOther(FoldersId()); },
 			.keywords = { u"filters"_q, u"tabs"_q },
 			.shown = std::move(shownProducer),
@@ -465,21 +475,21 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	builder.addSectionButton({
 		.title = tr::lng_settings_advanced(),
 		.targetSection = AdvancedId(),
-		.icon = { &st::menuIconManage },
+		.icon = { &st::menuIconManage, IconType::Rounded, nullptr, iconBrush },
 		.keywords = { u"performance"_q, u"proxy"_q, u"experimental"_q },
 	});
 
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_devices(),
 		.targetSection = CallsId(),
-		.icon = { &st::menuIconUnmute },
+		.icon = { &st::menuIconUnmute, IconType::Rounded, nullptr, iconBrush },
 		.keywords = { u"sessions"_q, u"calls"_q },
 	});
 
 	builder.addButton({
 		.id = u"main/power"_q,
 		.title = tr::lng_settings_power_menu(),
-		.icon = { &st::menuIconPowerUsage },
+		.icon = { &st::menuIconPowerUsage, IconType::Rounded, nullptr, iconBrush },
 		.onClick = [=] {
 			controller->show(Box(PowerSavingBox, PowerSaving::Flags()));
 		},
@@ -489,7 +499,7 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	builder.addButton({
 		.id = u"main/language"_q,
 		.title = tr::lng_settings_language(),
-		.icon = { &st::menuIconTranslate },
+		.icon = { &st::menuIconTranslate, IconType::Rounded, nullptr, iconBrush },
 		.label = rpl::single(
 			Lang::GetInstance().id()
 		) | rpl::then(

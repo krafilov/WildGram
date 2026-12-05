@@ -457,6 +457,8 @@ void MainWindow::setupPreviewPasscodeLock() {
 }
 
 void MainWindow::setupNativeWindowFrame() {
+	DWORD cornerPreference = 2;
+	DwmSetWindowAttribute(_hWnd, 33, &cornerPreference, sizeof(cornerPreference));
 	auto nativeFrame = rpl::single(
 		Core::App().settings().nativeWindowFrame()
 	) | rpl::then(
