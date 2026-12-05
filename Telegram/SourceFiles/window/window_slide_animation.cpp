@@ -20,7 +20,7 @@ void SlideAnimation::paintContents(QPainter &p) const {
 		const auto dt = slideLeft
 			? (1. - progress)
 			: progress;
-		const auto easeOut = anim::easeOutCirc(1., dt);
+		const auto easeOut = anim::easeOutQuint(1., dt);
 		const auto easeIn = anim::easeInCirc(1., dt);
 		const auto arrivingAlpha = easeIn;
 		const auto departingAlpha = 1. - easeOut;
@@ -201,8 +201,8 @@ void SlideAnimation::start() {
 	const auto fromBottom = (_direction == SlideDirection::FromBottom);
 	const auto curve = fromBottom ? anim::easeOutQuint : transition();
 	const auto duration = fromBottom
-		? (st::slideDuration * 2)
-		: st::slideDuration;
+		? int(st::slideDuration * 2.2)
+		: int(st::slideDuration * 1.5);
 	_animation.start(
 		[this] { animationCallback(); },
 		fromLeft ? 1. : 0.,

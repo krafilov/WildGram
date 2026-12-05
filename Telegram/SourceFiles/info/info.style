@@ -130,7 +130,7 @@ infoTopBarSearchRow: SearchFieldRow(infoLayerMediaSearch) {
 	}
 }
 
-infoSlideDuration: 0;
+infoSlideDuration: 260;
 
 infoTopBarBackIcon: icon {{ "info/info_back", boxTitleCloseFg }};
 infoTopBarBackIconOver: icon {{ "info/info_back", boxTitleCloseFgOver }};
@@ -254,7 +254,7 @@ infoTopBar: InfoTopBar {
 	radius: 0px;
 }
 infoTopBarScale: 0.7;
-infoTopBarDuration: 150;
+infoTopBarDuration: 240;
 
 infoLayerTopMinimal: 20px;
 infoLayerTopMaximal: 40px;

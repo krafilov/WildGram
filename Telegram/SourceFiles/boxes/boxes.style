@@ -110,7 +110,7 @@ localStorageRowSize: FlatLabel(defaultFlatLabel) {
 }
 
 localStorageIslandMargin: margins(12px, 10px, 12px, 0px);
-localStorageIslandRadius: 12px;
+localStorageIslandRadius: 16px;
 
 shareBoxListItem: PeerListItem(defaultPeerListItem) {
 	nameStyle: TextStyle(defaultTextStyle) {
@@ -516,7 +516,7 @@ moderateBoxExpandToggleSize: 4px;
 moderateBoxExpandToggleFourStrokes: 3px;
 
 profileQrFont: font(fsize bold);
-profileQrBackgroundRadius: 12px;
+profileQrBackgroundRadius: 16px;
 profileQrIcon: icon{{ "qr_mini", windowActiveTextFg }};
 profileQrBackgroundMargins: margins(36px, 12px, 36px, 12px);
 profileQrBackgroundPadding: margins(0px, 24px, 0px, 24px);

@@ -18,7 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #endif // TDESKTOP_ALLOW_CLOSED_ALPHA
 
 // used in Updater.cpp and Setup.iss for Windows
-constexpr auto AppId = "{53F49750-6209-4FBF-9CA8-7A333C87D666}"_cs;
+constexpr auto AppId = "{A7C8E2F1-94B3-4D6A-8E12-7F3C9B5A1042}"_cs;
 constexpr auto AppNameOld = "WildGram for Windows"_cs;
 constexpr auto AppName = "WildGram Desktop"_cs;
 constexpr auto AppFile = "WildGram"_cs;

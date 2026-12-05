@@ -915,7 +915,7 @@ void ListWidget::scrollTo(
 			[=] { scrollToAnimationCallback(FullMsgId(), 0); },
 			-delta,
 			0,
-			st::slideDuration,
+			int(st::slideDuration * 1.5),
 			transition);
 		return;
 	}
@@ -933,7 +933,7 @@ void ListWidget::scrollTo(
 		[=] { scrollToAnimationCallback(attachToId, relativeFinish); },
 		relativeStart,
 		relativeFinish,
-		st::slideDuration,
+		int(st::slideDuration * 1.5),
 		transition);
 }
 

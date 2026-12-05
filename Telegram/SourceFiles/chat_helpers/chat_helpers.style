@@ -480,12 +480,12 @@ emojiPanWidth: 345px;
 emojiPanMinHeight: 278px;
 emojiPanMaxHeight: 640px;
 emojiPanHeightRatio: 0.75;
-emojiPanShowDuration: 200;
-emojiPanDuration: 200;
+emojiPanShowDuration: 280;
+emojiPanDuration: 280;
 emojiPanHover: windowBgOver;
-emojiPanSlideDuration: 200;
+emojiPanSlideDuration: 280;
 emojiPanArea: size(34px, 32px);
-emojiPanRadius: 8px;
+emojiPanRadius: 12px;
 emojiPanReactionsPreviewPadding: margins(10px, 20px, 10px, 20px);
 emojiPanEmojiPreviewMinHeight: 160px;
 emojiPanEmojiPreviewRadius: 8px + 8px + 4px;
@@ -598,7 +598,7 @@ whoReadClose: IconButton(stickerPanRemoveSet) {
 whoReadCloseVisibleRadius: 7px;
 whoReadCloseBlurPadding: 5px;
 stickerIconMove: 400;
-stickerPreviewDuration: 150;
+stickerPreviewDuration: 240;
 stickerPreviewMin: 0.1;
 stickerPanFirstAfterShortcutsSkip: 4px;
 mediaPreviewPhotoSkip: 48px;
@@ -1166,7 +1166,7 @@ historyToDownBadgeFont: semiboldFont;
 historyToDownBadgeSize: 22px;
 
 historyToDownShownAfter: 480px;
-historyToDownDuration: 150;
+historyToDownDuration: 240;
 
 historyPullNextThreshold: 48px;
 historyPullNextExpand: 110px;
