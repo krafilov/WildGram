@@ -31,6 +31,11 @@
 #include "window/window_session_controller_link_info.h"
 
 #include <QDesktopServices>
+#include <QDir>
+#include <QFileDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QUrl>
 
 namespace Settings {
 
@@ -129,6 +134,139 @@ void BuildCategories(SectionBuilder &builder) {
 		.title = tr::ayu_CategoryOther(),
 		.targetSection = AyuOther::Id(),
 		.icon = { &st::menuIconFave },
+	});
+	builder.addButton({
+		.id = u"ayu/plugins"_q,
+		.title = rpl::single(QString("Plugins")),
+		.icon = { &st::menuIconCustomize },
+		.onClick = [=] {
+			const auto controller = builder.controller();
+			controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+				box->setTitle(rpl::single(QString("WildGram Plugins")));
+				const auto container = box->verticalLayout();
+				const auto pluginsDir = cWorkingDir() + u"tdata/plugins"_q;
+				QDir().mkpath(pluginsDir);
+
+				const auto refresh = std::make_shared<Fn<void()>>();
+				const auto listWrap = container->add(
+					object_ptr<Ui::VerticalLayout>(container));
+
+				*refresh = [=] {
+					while (listWrap->count() > 0) {
+						delete listWrap->widgetAt(0);
+					}
+					QDir dir(pluginsDir);
+					const auto files = dir.entryInfoList(
+						QStringList() << u"*.wgplugin"_q << u"*.json"_q,
+						QDir::Files);
+					if (files.isEmpty()) {
+						listWrap->add(
+							object_ptr<Ui::FlatLabel>(
+								listWrap,
+								rpl::single(QString("No plugins installed yet.\nDrop .wgplugin files into tdata/plugins or create a sample.")),
+								st::boxLabel),
+							st::boxRowPadding);
+					}
+					for (const auto &fi : files) {
+						QFile f(fi.absoluteFilePath());
+						QString name = fi.baseName();
+						QString desc = u"WildGram Plugin"_q;
+						bool enabled = true;
+						if (f.open(QIODevice::ReadOnly)) {
+							const auto doc = QJsonDocument::fromJson(f.readAll());
+							if (doc.isObject()) {
+								const auto obj = doc.object();
+								if (obj.contains(u"name"_q)) {
+									name = obj.value(u"name"_q).toString(name);
+								}
+								if (obj.contains(u"description"_q)) {
+									desc = obj.value(u"description"_q).toString(desc);
+								}
+								enabled = obj.value(u"enabled"_q).toBool(true);
+							}
+							f.close();
+						}
+						const auto btn = listWrap->add(
+							object_ptr<Ui::SettingsButton>(
+								listWrap,
+								rpl::single(name),
+								st::settingsButton));
+						btn->toggleOn(rpl::single(enabled));
+						btn->toggledChanges(
+						) | rpl::on_next([path = fi.absoluteFilePath()](bool on) {
+							QFile file(path);
+							if (file.open(QIODevice::ReadOnly)) {
+								auto doc = QJsonDocument::fromJson(file.readAll());
+								file.close();
+								if (doc.isObject()) {
+									auto obj = doc.object();
+									obj[u"enabled"_q] = on;
+									if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+										file.write(QJsonDocument(obj).toJson());
+										file.close();
+									}
+								}
+							}
+						}, btn->lifetime());
+					}
+				};
+				(*refresh)();
+
+				Ui::AddSkip(container);
+				Ui::AddDivider(container);
+				Ui::AddSkip(container);
+
+				container->add(
+					object_ptr<Ui::SettingsButton>(
+						container,
+						rpl::single(QString("Install Plugin (.wgplugin / .json)")),
+						st::settingsButton)
+				)->addClickHandler([=] {
+					const auto path = QFileDialog::getOpenFileName(
+						box.get(),
+						u"Install WildGram Plugin"_q,
+						QString(),
+						u"WildGram Plugins (*.wgplugin *.json)"_q);
+					if (!path.isEmpty()) {
+						const auto dest = pluginsDir + u"/"_q + QFileInfo(path).fileName();
+						QFile::remove(dest);
+						QFile::copy(path, dest);
+						(*refresh)();
+					}
+				});
+
+				container->add(
+					object_ptr<Ui::SettingsButton>(
+						container,
+						rpl::single(QString("Create Sample Plugin")),
+						st::settingsButton)
+				)->addClickHandler([=] {
+					const auto samplePath = pluginsDir + u"/sample.wgplugin"_q;
+					QFile f(samplePath);
+					if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+						QJsonObject obj;
+						obj[u"name"_q] = u"Sample WildGram Plugin"_q;
+						obj[u"version"_q] = u"1.0.0"_q;
+						obj[u"description"_q] = u"Example plugin manifest"_q;
+						obj[u"enabled"_q] = true;
+						f.write(QJsonDocument(obj).toJson());
+						f.close();
+					}
+					(*refresh)();
+				});
+
+				container->add(
+					object_ptr<Ui::SettingsButton>(
+						container,
+						rpl::single(QString("Open Plugins Folder")),
+						st::settingsButton)
+				)->addClickHandler([=] {
+					QDesktopServices::openUrl(QUrl::fromLocalFile(pluginsDir));
+				});
+
+				box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+			}));
+		},
 	});
 }
 

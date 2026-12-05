@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/layers/generic_box.h"
 #include "ui/painter.h"
 #include "ui/vertical_list.h"
+#include "ui/widgets/checkbox.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/labels.h"
@@ -636,6 +637,7 @@ private:
 
 	void terminate(Fn<void()> terminateRequest, QString message);
 	void terminateOne(uint64 hash);
+	void terminateSelected();
 	void terminateAll();
 
 	const not_null<Window::SessionController*> _controller;
@@ -694,6 +696,7 @@ public:
 	void showData(const Full &data);
 	[[nodiscard]] rpl::producer<EntryData> showRequests() const;
 	[[nodiscard]] rpl::producer<uint64> terminateOne() const;
+	[[nodiscard]] rpl::producer<> terminateSelected() const;
 	[[nodiscard]] rpl::producer<> terminateAll() const;
 	[[nodiscard]] Ui::RpWidget *terminateAllButton() const;
 	[[nodiscard]] Ui::RpWidget *autoTerminateButton() const;
@@ -707,6 +710,7 @@ private:
 	const not_null<Window::SessionController*> _controller;
 	std::unique_ptr<ListController> _current;
 	QPointer<Ui::SettingsButton> _terminateAll;
+	QPointer<Ui::SettingsButton> _terminateSelected;
 	QPointer<Ui::SettingsButton> _autoTerminate;
 	QPointer<Ui::RpWidget> _currentHeader;
 	QPointer<Ui::RpWidget> _incompleteHeader;
@@ -751,6 +755,11 @@ void SessionsContent::setupContent() {
 	_inner->terminateAll(
 	) | rpl::on_next([=] {
 		terminateAll();
+	}, lifetime());
+
+	_inner->terminateSelected(
+	) | rpl::on_next([=] {
+		terminateSelected();
 	}, lifetime());
 
 	_loading.changes(
@@ -876,6 +885,95 @@ void SessionsContent::terminateOne(uint64 hash) {
 	terminate(std::move(callback), tr::lng_settings_reset_one_sure(tr::now));
 }
 
+void SessionsContent::terminateSelected() {
+	if (_data.list.empty()) {
+		return;
+	}
+	const auto weak = base::make_weak(this);
+	const auto entries = _data.list;
+	_show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(rpl::single(QString("Select Sessions")));
+		const auto container = box->verticalLayout();
+		auto checkboxes = std::make_shared<std::vector<std::pair<uint64, QPointer<Ui::Checkbox>>>>();
+		const auto selectedCount = std::make_shared<rpl::variable<int>>(0);
+
+		const auto selectAll = container->add(
+			object_ptr<Ui::Checkbox>(
+				container,
+				QString("Select All"),
+				false),
+			st::boxRowPadding);
+		Ui::AddSkip(container);
+		Ui::AddDivider(container);
+		Ui::AddSkip(container);
+
+		for (const auto &entry : entries) {
+			if (!entry.hash) {
+				continue;
+			}
+			const auto label = entry.name + u"\n"_q + entry.info;
+			const auto cb = container->add(
+				object_ptr<Ui::Checkbox>(container, label, false),
+				st::boxRowPadding);
+			checkboxes->emplace_back(entry.hash, cb);
+			cb->checkedChanges(
+			) | rpl::on_next([=](bool) {
+				auto count = 0;
+				for (const auto &[h, boxPtr] : *checkboxes) {
+					if (boxPtr && boxPtr->checked()) {
+						++count;
+					}
+				}
+				*selectedCount = count;
+			}, cb->lifetime());
+			Ui::AddSkip(container, st::defaultVerticalListSkip);
+		}
+
+		selectAll->checkedChanges(
+		) | rpl::on_next([=](bool checked) {
+			for (const auto &[h, boxPtr] : *checkboxes) {
+				if (boxPtr) {
+					boxPtr->setChecked(checked);
+				}
+			}
+		}, selectAll->lifetime());
+
+		box->addButton(
+			selectedCount->value() | rpl::map([](int count) {
+				return count > 0
+					? QString("Terminate (%1)").arg(count)
+					: QString("Terminate");
+			}),
+			[=] {
+				auto hashes = std::vector<uint64>();
+				for (const auto &[h, boxPtr] : *checkboxes) {
+					if (boxPtr && boxPtr->checked()) {
+						hashes.push_back(h);
+					}
+				}
+				box->closeBox();
+				if (hashes.empty() || !weak) {
+					return;
+				}
+				const auto remaining = std::make_shared<int>(int(hashes.size()));
+				for (const auto hash : hashes) {
+					auto finishOne = crl::guard(weak, [=] {
+						if (--(*remaining) == 0) {
+							_authorizations->cancelCurrentRequest();
+							_authorizations->reload();
+						}
+					});
+					_authorizations->requestTerminate(
+						[=](const MTPBool &) { finishOne(); },
+						[=](const MTP::Error &) { finishOne(); },
+						hash);
+				}
+			},
+			st::attentionBoxButton);
+		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+	}));
+}
+
 void SessionsContent::terminateAll() {
 	const auto weak = base::make_weak(this);
 	auto callback = [=] {
@@ -964,6 +1062,12 @@ void SessionsContent::Inner::setupContent() {
 			tr::lng_sessions_terminate_all(),
 			st::infoBlockButton,
 			{ .icon = &st::infoIconBlock }));
+	_terminateSelected = terminateInner->add(
+		CreateButtonWithIcon(
+			terminateInner,
+			rpl::single(QString("Select Sessions to Terminate")),
+			st::settingsButton,
+			{ .icon = &st::menuIconDelete }));
 	AddSkip(terminateInner);
 	AddDividerText(terminateInner, tr::lng_sessions_terminate_all_about());
 
@@ -1037,6 +1141,10 @@ void SessionsContent::Inner::showData(const Full &data) {
 	_current->showData({ &data.current, &data.current + 1 });
 	_list->showData(data.list);
 	_incomplete->showData(data.incomplete);
+}
+
+rpl::producer<> SessionsContent::Inner::terminateSelected() const {
+	return _terminateSelected->clicks() | rpl::to_empty;
 }
 
 rpl::producer<> SessionsContent::Inner::terminateAll() const {

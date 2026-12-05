@@ -23,6 +23,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/buttons.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/wrap/slide_wrap.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/widgets/checkbox.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
@@ -180,6 +182,104 @@ void Blocked::setupContent() {
 	listWrap->toggleOn(
 		_emptinessChanges.events_starting_with(true) | rpl::map(!_1),
 		anim::type::instant);
+
+	{
+		const auto actions = listWrap->entity();
+		const auto session = &this->controller()->session();
+		const auto show = this->controller()->uiShow();
+		AddButtonWithIcon(
+			actions,
+			rpl::single(QString("Select Users to Unblock")),
+			st::settingsButton,
+			{ .icon = &st::menuIconSelect }
+		)->addClickHandler([=] {
+			const auto list = session->api().blockedPeers().slice();
+			if (list.list.empty()) {
+				return;
+			}
+			show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+				box->setTitle(rpl::single(QString("Select Users to Unblock")));
+				const auto container = box->verticalLayout();
+				auto checkboxes = std::make_shared<std::vector<std::pair<not_null<PeerData*>, QPointer<Ui::Checkbox>>>>();
+				const auto selectedCount = std::make_shared<rpl::variable<int>>(0);
+
+				const auto selectAll = container->add(
+					object_ptr<Ui::Checkbox>(
+						container,
+						QString("Select All"),
+						false),
+					st::boxRowPadding);
+				Ui::AddSkip(container);
+				Ui::AddDivider(container);
+				Ui::AddSkip(container);
+
+				for (const auto &item : list.list) {
+					const auto peer = item.peer;
+					const auto cb = container->add(
+						object_ptr<Ui::Checkbox>(container, peer->name(), false),
+						st::boxRowPadding);
+					checkboxes->emplace_back(peer, cb);
+					cb->checkedChanges(
+					) | rpl::on_next([=](bool) {
+						auto count = 0;
+						for (const auto &[p, boxPtr] : *checkboxes) {
+							if (boxPtr && boxPtr->checked()) {
+								++count;
+							}
+						}
+						*selectedCount = count;
+					}, cb->lifetime());
+					Ui::AddSkip(container, st::defaultVerticalListSkip);
+				}
+
+				selectAll->checkedChanges(
+				) | rpl::on_next([=](bool checked) {
+					for (const auto &[p, boxPtr] : *checkboxes) {
+						if (boxPtr) {
+							boxPtr->setChecked(checked);
+						}
+					}
+				}, selectAll->lifetime());
+
+				box->addButton(
+					selectedCount->value() | rpl::map([](int count) {
+						return count > 0
+							? QString("Unblock (%1)").arg(count)
+							: QString("Unblock");
+					}),
+					[=] {
+						for (const auto &[p, boxPtr] : *checkboxes) {
+							if (boxPtr && boxPtr->checked()) {
+								session->api().blockedPeers().unblock(p);
+							}
+						}
+						box->closeBox();
+					});
+				box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+			}));
+		});
+		AddButtonWithIcon(
+			actions,
+			rpl::single(QString("Unblock All")),
+			st::infoBlockButton,
+			{ .icon = &st::menuIconDelete }
+		)->addClickHandler([=] {
+			const auto list = session->api().blockedPeers().slice();
+			if (list.list.empty()) {
+				return;
+			}
+			show->showBox(Ui::MakeConfirmBox({
+				.text = QString("Unblock all %1 blocked users?").arg(list.list.size()),
+				.confirmed = [=](Fn<void()> close) {
+					for (const auto &item : list.list) {
+						session->api().blockedPeers().unblock(item.peer);
+					}
+					close();
+				},
+			}));
+		});
+		Ui::AddDivider(actions);
+	}
 
 	{
 		struct State {

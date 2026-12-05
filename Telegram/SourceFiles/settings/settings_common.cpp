@@ -384,6 +384,11 @@ Icon::Icon(IconDescriptor descriptor) : _icon(descriptor.icon) {
 			? st::settingsIconRadius
 			: (std::min(_icon->width(), _icon->height()) / 2);
 		_backgroundBrush.emplace(radius, std::move(*brush));
+	} else if (_icon && descriptor.type == IconType::Rounded) {
+		auto gradient = QLinearGradient(QPointF(0, 0), QPointF(0, _icon->height()));
+		gradient.setColorAt(0., QColor(0x2E, 0xA6, 0xFF));
+		gradient.setColorAt(1., QColor(0x0A, 0x66, 0xFF));
+		_backgroundBrush.emplace(st::settingsIconRadius, QBrush(gradient));
 	}
 }
 
