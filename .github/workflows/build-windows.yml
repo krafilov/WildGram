@@ -11,17 +11,32 @@ on:
 
 jobs:
   build:
-    name: Build Windows x64
+    name: Build Windows x64 (Release)
     runs-on: windows-2022
 
     steps:
+      - name: Clean up preinstalled software
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
       - name: Prepare directories
         shell: cmd
         run: |
-          mkdir "%userprofile%\TBuild\Libraries" 2>nul
+          mkdir "%userprofile%\TBuild\Libraries\win64" 2>nul
+          mkdir "%userprofile%\TBuild\ThirdParty" 2>nul
+          mkdir "%userprofile%\sccache" 2>nul
           mklink /d "%GITHUB_WORKSPACE%\TBuild" "%userprofile%\TBuild"
           echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
           echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+          echo SCCACHE_DIR=%userprofile%\sccache>>%GITHUB_ENV%
+          echo SCCACHE_CACHE_SIZE=4G>>%GITHUB_ENV%
 
       - name: Checkout code
         uses: actions/checkout@v4
@@ -40,73 +55,114 @@ jobs:
         with:
           arch: x64
 
-      - name: Restore Libraries Cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.TBUILD }}\ThirdParty
-            ${{ env.LibrariesPath }}
-          key: win2022-x64-libs-${{ hashFiles('**/prepare.py') }}
-          restore-keys: |
-            win2022-x64-libs-
-
-      - name: Prepare Third-Party Libraries
-        shell: cmd
-        run: |
-          cd "%TBUILD%\WildGram"
-          call Telegram\build\prepare\win.bat skip-release silent
-
-      - name: Save Libraries Cache (Explicit)
-        uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: |
-            ${{ env.TBUILD }}\ThirdParty
-            ${{ env.LibrariesPath }}
-          key: win2022-x64-libs-${{ hashFiles('**/prepare.py') }}
-
-      - name: Apply CMake MSVC Patches
+      - name: Install sccache
         shell: pwsh
         run: |
-          cd "$env:TBUILD\WildGram"
-          $diff = @"
-          diff --git a/variables.cmake b/variables.cmake
-          index a1e77b7..9f816cb 100644
-          --- a/variables.cmake
-          +++ b/variables.cmake
-          @@ -28,4 +28,4 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF CACHE BOOL "")
-           set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
-          -    "`$<$<CONFIG:Debug>:ProgramDatabase>`$<$<NOT:`$<CONFIG:Debug>>:Embedded>"
-          -    CACHE STRING "")
-          +    "`$<$<CONFIG:Debug,RelWithDebInfo>:ProgramDatabase>`$<$<CONFIG:Release,MinSizeRel>:Embedded>"
-          +    CACHE STRING "" FORCE)
-           set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded`$<$<CONFIG:Debug>:Debug>" CACHE STRING "")
-          "@
-          $diff | git -C cmake apply -v --ignore-whitespace - || true
+          $url = "https://github.com/mozilla/sccache/releases/download/v0.10.0/sccache-v0.10.0-x86_64-pc-windows-msvc.zip"
+          $zip = "$env:RUNNER_TEMP\sccache.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\sccache" -Force
+          $binDir = "$env:TBUILD\sccache-bin"
+          New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\sccache\sccache-*\sccache.exe" "$binDir\sccache.exe" -Force
+          echo "$binDir" >> $env:GITHUB_PATH
 
-      - name: Configure CMake
+      - name: Restore ThirdParty Cache
+        id: cache-third-party
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: win2022-x64-thirdparty-rel-${{ hashFiles('**/prepare.py') }}
+          restore-keys: |
+            win2022-x64-thirdparty-rel-
+
+      - name: Restore Libraries Cache
+        id: cache-libs
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: win2022-x64-libs-rel-${{ hashFiles('**/prepare.py') }}
+          restore-keys: |
+            win2022-x64-libs-rel-
+
+      - name: Prepare Third-Party Libraries (Release)
+        shell: cmd
+        run: |
+          set CARGO_INCREMENTAL=0
+          cd "%TBUILD%\WildGram"
+          call Telegram\build\prepare\win.bat silent
+
+      - name: Prune Cache Bloat
+        if: steps.cache-libs.outputs.cache-hit != 'true' || steps.cache-third-party.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $patterns = @("*.obj", "*.pdb", "*.tlog", "*.ilk", "*.idb", "*.ipdb", "*.iobj", "*.pch", "*.res")
+          Get-ChildItem -Path "$env:LibrariesPath" -Include $patterns -Recurse -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+          Get-ChildItem -Path "$env:TBUILD\ThirdParty\msys64\var\cache\pacman\pkg" -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+
+      - name: Save ThirdParty Cache
+        if: steps.cache-third-party.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: win2022-x64-thirdparty-rel-${{ hashFiles('**/prepare.py') }}
+
+      - name: Save Libraries Cache
+        if: steps.cache-libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: win2022-x64-libs-rel-${{ hashFiles('**/prepare.py') }}
+
+      - name: Restore sccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: sccache-win2022-rel-${{ github.sha }}
+          restore-keys: |
+            sccache-win2022-rel-
+
+      - name: Configure CMake (Release + Ninja + sccache)
         shell: cmd
         run: |
           cd "%TBUILD%\WildGram\Telegram"
-          call configure.bat x64 -D TDESKTOP_API_ID=2040 -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 -D CMAKE_CONFIGURATION_TYPES=Debug
+          call configure.bat ^
+            -G "Ninja Multi-Config" ^
+            -D TDESKTOP_API_ID=2040 ^
+            -D TDESKTOP_API_HASH=b18441a1ff607e10a989891a5462e627 ^
+            -D CMAKE_CONFIGURATION_TYPES=Release ^
+            -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
+            -D CMAKE_C_COMPILER_LAUNCHER=sccache ^
+            -D CMAKE_CXX_COMPILER_LAUNCHER=sccache ^
+            -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
+            -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
 
-      - name: Build WildGram
+      - name: Build WildGram (Release)
         shell: cmd
         run: |
           cd "%TBUILD%\WildGram"
-          cmake --build out --config Debug --parallel
+          cmake --build out --config Release --target Telegram --parallel
+          sccache --show-stats
+
+      - name: Save sccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: sccache-win2022-rel-${{ github.sha }}
 
       - name: Find and Package Binary
         shell: pwsh
         run: |
-          $outPath = Join-Path $env:TBUILD "WildGram\out\Debug"
+          $outPath = Join-Path $env:TBUILD "WildGram\out\Release"
           Write-Host "Checking binaries in: $outPath"
-          Get-ChildItem -Path $outPath -Recurse -Filter "*.exe" | Select-Object FullName, Length
+          Get-ChildItem -Path $outPath -Filter "*.exe" | Select-Object FullName, Length
 
       - name: Upload WildGram Release Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: WildGram-Windows-x64
+          name: WildGram-Windows-x64-Release
           path: |
-            ${{ env.TBUILD }}/WildGram/out/Debug/*.exe
-            ${{ env.TBUILD }}/WildGram/out/Debug/*.dll
+            ${{ env.TBUILD }}/WildGram/out/Release/*.exe
+            ${{ env.TBUILD }}/WildGram/out/Release/*.dll
+          retention-days: 7
