@@ -143,6 +143,7 @@ jobs:
         run: |
           cd "%TBUILD%\WildGram"
           cmake --build out --config Release --target Telegram --parallel
+          if errorlevel 1 exit /b %errorlevel%
           sccache --show-stats
 
       - name: Save sccache
