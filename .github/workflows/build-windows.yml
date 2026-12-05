@@ -155,15 +155,21 @@ jobs:
       - name: Find and Package Binary
         shell: pwsh
         run: |
-          $outPath = Join-Path $env:TBUILD "WildGram\out\Release"
-          Write-Host "Checking binaries in: $outPath"
-          Get-ChildItem -Path $outPath -Filter "*.exe" | Select-Object FullName, Length
+          $outRoot = Join-Path $env:TBUILD "WildGram\out"
+          $exe = Get-ChildItem -Path $outRoot -Filter "WildGram.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) {
+            Write-Error "WildGram.exe not found in $outRoot!"
+            exit 1
+          }
+          Write-Host "Found binary: $($exe.FullName) ($($exe.Length) bytes)"
+          $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact"
+          New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
+          Copy-Item $exe.FullName $artifactDir -Force
+          Get-ChildItem -Path $exe.DirectoryName -Filter "*.dll" | Copy-Item -Destination $artifactDir -Force
 
       - name: Upload WildGram Release Artifact
         uses: actions/upload-artifact@v4
         with:
           name: WildGram-Windows-x64-Release
-          path: |
-            ${{ env.TBUILD }}/WildGram/out/Release/*.exe
-            ${{ env.TBUILD }}/WildGram/out/Release/*.dll
+          path: artifact\
           retention-days: 7
