@@ -187,16 +187,25 @@ void Blocked::setupContent() {
 		const auto actions = listWrap->entity();
 		const auto session = &this->controller()->session();
 		const auto show = this->controller()->uiShow();
+		const auto blockedPeers = actions->lifetime().make_state<std::vector<not_null<PeerData*>>>();
+		session->api().blockedPeers().slice(
+		) | rpl::on_next([=](const Api::BlockedPeers::Slice &slice) {
+			blockedPeers->clear();
+			blockedPeers->reserve(slice.list.size());
+			for (const auto &item : slice.list) {
+				blockedPeers->push_back(session->data().peer(item.id));
+			}
+		}, actions->lifetime());
 		AddButtonWithIcon(
 			actions,
 			rpl::single(QString("Select Users to Unblock")),
 			st::settingsButton,
 			{ .icon = &st::menuIconSelect }
 		)->addClickHandler([=] {
-			const auto list = session->api().blockedPeers().slice();
-			if (list.list.empty()) {
+			if (blockedPeers->empty()) {
 				return;
 			}
+			const auto snapshot = *blockedPeers;
 			show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
 				box->setTitle(rpl::single(QString("Select Users to Unblock")));
 				const auto container = box->verticalLayout();
@@ -213,8 +222,7 @@ void Blocked::setupContent() {
 				Ui::AddDivider(container);
 				Ui::AddSkip(container);
 
-				for (const auto &item : list.list) {
-					const auto peer = item.peer;
+				for (const auto peer : snapshot) {
 					const auto cb = container->add(
 						object_ptr<Ui::Checkbox>(container, peer->name(), false),
 						st::boxRowPadding);
@@ -264,15 +272,15 @@ void Blocked::setupContent() {
 			st::infoBlockButton,
 			{ .icon = &st::menuIconDelete }
 		)->addClickHandler([=] {
-			const auto list = session->api().blockedPeers().slice();
-			if (list.list.empty()) {
+			if (blockedPeers->empty()) {
 				return;
 			}
+			const auto snapshot = *blockedPeers;
 			show->showBox(Ui::MakeConfirmBox({
-				.text = QString("Unblock all %1 blocked users?").arg(list.list.size()),
+				.text = QString("Unblock all %1 blocked users?").arg(snapshot.size()),
 				.confirmed = [=](Fn<void()> close) {
-					for (const auto &item : list.list) {
-						session->api().blockedPeers().unblock(item.peer);
+					for (const auto peer : snapshot) {
+						session->api().blockedPeers().unblock(peer);
 					}
 					close();
 				},
